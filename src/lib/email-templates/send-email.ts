@@ -20,8 +20,8 @@ export async function sendTemplateEmail(name: string, to: string, options: SendT
   if (!template) throw new Error(`There is no "${name}" email template`);
   const data = options.templateData ?? {};
   const element = React.createElement(template.component, data);
-  // Test versions of the site send only to this address, so customers never get test emails.
-  const testTo = process.env["VERCEL_ENV"] === "production" ? "" : process.env["TEST_EMAIL_TO"];
+  // While this is set, every email goes to this address only, so testing never reaches a customer.
+  const testTo = process.env["TEST_EMAIL_TO"]?.trim();
   if (process.env["VERCEL_ENV"] === "preview" && !testTo) throw new Error("Emails are off on the test version");
   const subject = typeof template.subject === "function" ? template.subject(data) : template.subject;
   const response = await fetch("https://api.resend.com/emails", {

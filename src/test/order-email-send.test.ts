@@ -68,11 +68,14 @@ it("still sends the other copies when one is refused, and says so", async () => 
   expect(send).toHaveBeenCalledTimes(4);
 });
 
-it("never emails real people from a test version", async () => {
+it("never emails real people while testing", async () => {
   vi.stubEnv("VERCEL_ENV", "preview");
   expect(await sendOrderConfirmation("test-order")).toMatchObject({ sent: false });
   expect(send).not.toHaveBeenCalled();
   vi.stubEnv("TEST_EMAIL_TO", "tester@example.com");
+  expect(await sendOrderConfirmation("test-order")).toEqual({ sent: true });
+  expect(new Set(sent().map((m) => m.to[0]))).toEqual(new Set(["tester@example.com"]));
+  vi.stubEnv("VERCEL_ENV", "production");
   expect(await sendOrderConfirmation("test-order")).toEqual({ sent: true });
   expect(new Set(sent().map((m) => m.to[0]))).toEqual(new Set(["tester@example.com"]));
 });

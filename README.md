@@ -19,7 +19,7 @@ Customers order show inventory with their company's 4-digit code. Ortiz&Co. staf
 | `ADMIN_EMAILS` | Microsoft sign-in addresses of people who are always full admins, separated by commas |
 | `RESEND_API_KEY` | Sends order emails. Mark it Sensitive |
 | `EMAIL_FROM` | Optional. The sender, if not `noreply@notify.helloheart.ortizandco.com`. Its domain must be verified in Resend |
-| `TEST_EMAIL_TO` | Optional, test versions only. Every test email goes here. Without it, test versions send none |
+| `TEST_EMAIL_TO` | While it is set, every email goes only to this address. Remove it from Production to go live. Branch test versions send nothing without it |
 | `AI_GATEWAY_API_KEY` | Optional. Turns on AI order summaries. `AI_MODEL` picks another model |
 
 Changing the client secret signs everyone out, closes unlocked shops and ends open file links. Microsoft secrets expire, so note the date.
