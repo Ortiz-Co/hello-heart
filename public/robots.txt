@@ -1,0 +1,3 @@
+# Private ordering portal: keep every search engine and AI crawler out.
+User-agent: *
+Disallow: /

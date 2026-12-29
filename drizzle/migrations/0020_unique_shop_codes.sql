@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX client_shop_codes_code_key ON public.client_shop_codes (code);

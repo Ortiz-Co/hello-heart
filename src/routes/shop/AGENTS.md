@@ -1,0 +1,10 @@
+# Shop rules
+
+- Mobile cart bar opens a sheet to avoid scrolling; desktop uses a sidebar.
+- `/shop/$clientId?fresh` forces the code screen even with saved access; successful code entry clears it. Why: server access checks stay unchanged.
+- Shop log out: top-bar `ShopUserMenu` (who is shopping comes from `src/lib/shop-user.ts`, set by the shop page) flushes the cart save, calls `lockShop` and clears the pass. User displays have no emoji avatars. Why: preserve logout while respecting the user's plain account-display preference.
+- Shop `cat`/`q` filters are URL links and a GET form. Why: pre-hydration clicks were lost.
+- Shop branding: `clients.logo_url` (CDN asset URL) is shown in the `/shop` layout top bar, loaded by the layout's own loader via `shopAccessQuery` so SSR and hydration match; the provider logo uses a local asset pointer alongside it. Why: preserve client-first branding and keep both logos available on this project's origin.
+- Shop access code: each client's shop opens only after its 4-digit code (`client_shop_codes`, admin-only; no row = no code), checked timing-safe server-side; unlock kept in an encrypted `shop-access` cookie (`shop-gate.server.ts`, `SESSION_SECRET`) plus a signed 7-day pass (`shop-token.server.ts`, localStorage, sent as `pass`) since the preview iframe drops cookies. `shop_catalog`/`shop_event`/`shop_place_order` are service_role only; every shop server fn but `getShopAccess`/`unlockShop`/`unlockShopByCode`/`lockShop` calls `assertShopOpen`. Why: code before anyone sees the shop.
+- Saved carts: each team member's cart lives in `shop_carts` (service_role only, one row per member), loaded when the name is picked and saved (debounced) through `getShopCart`/`saveShopCart` after `assertShopOpen`; `submitShopOrder` deletes it. Why: user wants carts remembered across name switches and visits until they submit.
+- `/shop` is a code screen with no company list: `unlockShopByCode` picks the company by its code (unique index on `client_shop_codes.code`) and opens `/shop/$clientId`. Why: each company's team must reach only its own shop and never see other company names.

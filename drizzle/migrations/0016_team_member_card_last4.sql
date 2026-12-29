@@ -1,0 +1,1 @@
+ALTER TABLE public.team_members ADD COLUMN credit_card_last4 text CHECK (credit_card_last4 IS NULL OR credit_card_last4 ~ '^[0-9]{4}$'); COMMENT ON COLUMN public.team_members.credit_card_last4 IS 'Optional card ending digits only. Never store full card numbers, expiry dates or security codes. Excluded from public shop RPCs.';
