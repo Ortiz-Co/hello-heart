@@ -16,6 +16,7 @@ export function OrderAiSummary({ orderId, source }: { orderId: string; source: O
   });
   const summary = result.data?.status === "complete" ? result.data.summary : null;
   const pending = result.isPending || result.isFetching || result.data?.status === "pending";
+  if (result.data?.status === "off") return null;
   return <section aria-label="AI order summary" className="mb-6 rounded-xl border border-border bg-muted/30 p-5">
     <h2 className="flex items-center gap-2 font-display text-xl"><Sparkles className="size-4" aria-hidden="true" />AI order summary</h2>
     <p className="mt-1 text-xs text-muted-foreground">AI-generated overview. Check the original order details before arranging fulfillment.</p>

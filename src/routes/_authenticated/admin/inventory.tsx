@@ -4,7 +4,7 @@ import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-quer
 import { useMemo, useState, type FormEvent } from "react";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { removeItem, saveItem, setItemActive } from "@/lib/admin.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,7 +16,7 @@ import { ItemImage } from "@/components/app/item-image";
 import { InventorySheetImport } from "@/components/app/inventory-sheet-import";
 import { adminClientsQuery, adminInventoryQuery, useAdminMutation } from "@/lib/admin-queries";
 import { errorMessage } from "@/lib/format";
-import { INVENTORY_BUCKET, itemImageSrc, safeFileName, useSignedUrls } from "@/lib/storage";
+import { INVENTORY_BUCKET, itemImageSrc, safeFileName, uploadFile, useSignedUrls } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/admin/inventory")({
@@ -58,7 +58,7 @@ function Inventory() {
   );
 
   const toggle = useAdminMutation((v: { id: string; active: boolean }) =>
-    supabase.from("inventory_items").update({ active: v.active }).eq("id", v.id),
+    setItemActive({ data: v }),
     { extraKeys: [["client-items", clientId]] },
   );
 
@@ -208,33 +208,21 @@ function ItemForm({
       let image_path = item?.image_path ?? null;
       if (file) {
         image_path = `${clientId}/${crypto.randomUUID()}-${safeFileName(file.name)}`;
-        const up = await supabase.storage.from(INVENTORY_BUCKET).upload(image_path, file, { contentType: file.type });
-        if (up.error) throw up.error;
+        await uploadFile(INVENTORY_BUCKET, image_path, file, file.type);
       }
-      const row = {
-        name: v.name.trim(),
-        category: v.category.trim(),
-        subcategory: v.subcategory.trim() || null,
-        description: v.description.trim() || null,
-        quantity: Math.max(0, Math.floor(Number(v.quantity) || 0)),
-        image_path,
-      };
-      let id = item?.id;
-      if (item) {
-        const r = await supabase.from("inventory_items").update(row).eq("id", item.id);
-        if (r.error) throw r.error;
-      } else {
-        const r = await supabase.from("inventory_items").insert({ ...row, client_id: clientId }).select("id").single();
-        if (r.error) throw r.error;
-        id = r.data.id;
-      }
-      if (id) {
-        const n = v.notes.trim();
-        const r = n
-          ? await supabase.from("inventory_internal_notes").upsert({ item_id: id, notes: n })
-          : await supabase.from("inventory_internal_notes").delete().eq("item_id", id);
-        if (r.error) throw r.error;
-      }
+      await saveItem({
+        data: {
+          clientId,
+          id: item?.id ?? null,
+          name: v.name.trim(),
+          category: v.category.trim(),
+          subcategory: v.subcategory.trim() || null,
+          description: v.description.trim() || null,
+          quantity: Math.max(0, Math.floor(Number(v.quantity) || 0)),
+          image_path,
+          notes: v.notes.trim(),
+        },
+      });
       await qc.invalidateQueries({ queryKey: ["admin"] });
       qc.invalidateQueries({ queryKey: ["client-items", clientId] });
       toast.success(item ? "Item saved" : "Item added");
@@ -248,9 +236,10 @@ function ItemForm({
 
   async function remove() {
     if (!item || !window.confirm(`Delete ${item.name}? Past orders keep their record.`)) return;
-    const r = await supabase.from("inventory_items").delete().eq("id", item.id);
-    if (r.error) {
-      toast.error(errorMessage(r.error));
+    try {
+      await removeItem({ data: { id: item.id } });
+    } catch (err) {
+      toast.error(errorMessage(err));
       return;
     }
     await qc.invalidateQueries({ queryKey: ["admin"] });

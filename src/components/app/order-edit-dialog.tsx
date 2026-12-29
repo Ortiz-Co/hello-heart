@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { editOrder } from "@/lib/admin.functions";
 import { adminInventoryQuery, useAdminMutation } from "@/lib/admin-queries";
 import { editableStock, orderEditSchema, type OrderEdit } from "@/lib/order-edit";
 import { Button } from "@/components/ui/button";
@@ -46,10 +46,7 @@ function OrderEditForm({ order: latestOrder, close }: { order: EditableOrder; cl
   );
   const [newProduct, setNewProduct] = useState("");
   const save = useAdminMutation(
-    (draft: OrderEdit) => supabase.rpc("admin_edit_order", {
-      p_order_id: order.id, p_revision: order.edit_revision,
-      p_details: draft.details, p_lines: draft.lines,
-    }),
+    (draft: OrderEdit) => editOrder({ data: { id: order.id, revision: order.edit_revision, ...draft } }),
     { success: "Order updated", onDone: close, extraKeys: [["client-items", order.client_id], ["shop"], ["orders"], ["order", order.id]] },
   );
   function onSubmit(e: FormEvent) {

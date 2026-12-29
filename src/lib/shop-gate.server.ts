@@ -1,17 +1,16 @@
 import { useSession } from "@tanstack/react-start/server";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { siteSecret } from "./secret.server";
 import { issueShopPass, shopPassGrants } from "./shop-token.server";
 
 // Remembers which companies' shops this browser has unlocked with the 4-digit code.
-// Built per call: env is injected per request. SameSite=None so the preview iframe keeps the cookie.
 function sessionConfig() {
-  const password = process.env["SESSION_SECRET"];
-  if (!password) throw new Error("The shop is not configured.");
+  const password = siteSecret("shop");
   return {
     password,
     name: "shop-access",
     maxAge: 60 * 60 * 24 * 7,
-    cookie: { httpOnly: true, secure: true, sameSite: "none" as const, path: "/" },
+    cookie: { httpOnly: true, secure: true, sameSite: "lax" as const, path: "/" },
   };
 }
 

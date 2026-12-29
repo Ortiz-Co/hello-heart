@@ -13,6 +13,8 @@ export type OrderAiSummary = z.infer<typeof orderAiSummarySchema>;
 export type OrderAiResult =
   | { status: "complete"; summary: OrderAiSummary }
   | { status: "pending"; summary: null }
+  /** No AI account is connected. */
+  | { status: "off"; summary: null }
   | { status: "failed"; summary: null; error: string };
 
 /** Only order lines and operational comments are sent; exclude appended address/payment sections. */

@@ -3,7 +3,7 @@ import { useSuspenseQuery, useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { ArrowLeft, Boxes, FileDown, Search, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { addEventDocument, archiveEvent, removeEventDocument, saveEvent } from "@/lib/admin.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,7 +17,7 @@ import { EventInvoices } from "@/components/app/event-invoices";
 import { adminEventQuery, eventOrderLinesQuery, useAdminMutation } from "@/lib/admin-queries";
 import { clientItemsQuery } from "@/lib/ordering-queries";
 import { errorMessage, fmtDate, fmtRange, isUpcoming } from "@/lib/format";
-import { DOCS_BUCKET, INVENTORY_BUCKET, itemImageSrc, openDocument, safeFileName, useSignedUrls } from "@/lib/storage";
+import { DOCS_BUCKET, INVENTORY_BUCKET, itemImageSrc, openDocument, safeFileName, uploadFile, useSignedUrls } from "@/lib/storage";
 
 export const Route = createFileRoute("/_authenticated/admin/events/$eventId")({
   validateSearch: (s: Record<string, unknown>): { tab?: string } => typeof s["tab"] === "string" ? { tab: s["tab"] } : {},
@@ -46,11 +46,11 @@ function AdminEvent() {
   const { data: ev } = useSuspenseQuery(adminEventQuery(eventId));
   const navigate = Route.useNavigate();
   const removeEvent = useAdminMutation(
-    (_: void) => supabase.from("events").update({ archived: true }).eq("id", eventId),
+    (_: void) => archiveEvent({ data: { id: eventId } }),
     { success: "Event removed. Existing orders were kept.", extraKeys: [["events"], ["shop", "catalog"], ["shop", "event"]], onDone: () => navigate({ to: "/admin/events" }) },
   );
   const save = useAdminMutation(
-    (v: ReturnType<typeof toEventPatch>) => supabase.from("events").update(v).eq("id", eventId),
+    (v: ReturnType<typeof toEventPatch>) => saveEvent({ data: { id: eventId, event: v } }),
     { success: "Event saved", extraKeys: [["event", eventId], ["events"], ["shop", "catalog"], ["shop", "event", eventId]] },
   );
   if (!ev) return null;
@@ -175,12 +175,9 @@ function Documents({
   const fileRef = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState<"exhibitor_kit" | "document">("exhibitor_kit");
   const [busy, setBusy] = useState(false);
-  const refresh = useAdminMutation(async (_: void) => ({ error: null }), { extraKeys: [["event-documents", eventId]] });
+  const refresh = useAdminMutation(async (_: void) => {}, { extraKeys: [["event-documents", eventId]] });
   const remove = useAdminMutation(
-    async (d: { id: string; file_path: string }) => {
-      await supabase.storage.from(DOCS_BUCKET).remove([d.file_path]);
-      return supabase.from("event_documents").delete().eq("id", d.id);
-    },
+    (d: { id: string }) => removeEventDocument({ data: { id: d.id } }),
     { success: "Document removed", extraKeys: [["event-documents", eventId]] },
   );
 
@@ -190,10 +187,8 @@ function Documents({
     try {
       for (const f of Array.from(files)) {
         const path = `${eventId}/${crypto.randomUUID()}-${safeFileName(f.name)}`;
-        const up = await supabase.storage.from(DOCS_BUCKET).upload(path, f, { contentType: f.type || undefined });
-        if (up.error) throw up.error;
-        const ins = await supabase.from("event_documents").insert({ event_id: eventId, name: f.name, kind, file_path: path });
-        if (ins.error) throw ins.error;
+        await uploadFile(DOCS_BUCKET, path, f, f.type);
+        await addEventDocument({ data: { eventId, name: f.name, kind, path } });
       }
       toast.success("Uploaded");
       refresh.mutate();

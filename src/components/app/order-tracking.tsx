@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Pencil, Save, X } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { setOrderTracking } from "@/lib/admin.functions";
 import { useAdminMutation } from "@/lib/admin-queries";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,11 +9,8 @@ export function OrderTracking({ orderId, tracking, revision }: { orderId: string
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(tracking ?? "");
   const [openedRevision, setOpenedRevision] = useState(revision);
-  const save = useAdminMutation(async (value: string) => {
-    const { data, error } = await supabase.from("orders").update({ tracking_number: value.trim() || null })
-      .eq("id", orderId).eq("edit_revision", openedRevision).select("id").maybeSingle();
-    return { error: error ?? (data ? null : new Error("This order changed. Cancel and reopen tracking before saving.")) };
-  }, { success: "Tracking number saved", onDone: () => setEditing(false) });
+  const save = useAdminMutation((value: string) =>
+    setOrderTracking({ data: { id: orderId, revision: openedRevision, tracking: value.trim() } }), { success: "Tracking number saved", onDone: () => setEditing(false) });
   function submit(e: FormEvent) { e.preventDefault(); save.mutate(draft); }
   if (!editing) return (
     <div className="flex min-w-0 items-start gap-1">

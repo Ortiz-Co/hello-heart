@@ -2,7 +2,14 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, Trash2 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import {
+  addBillingCode,
+  getShopCode,
+  removeBillingCode,
+  saveCompany,
+  saveShopCode,
+  setBillingCodeActive,
+} from "@/lib/admin.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,7 +18,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState, PageHeader } from "@/components/app/page-header";
 import { adminClientQuery, useAdminMutation, type AdminClient } from "@/lib/admin-queries";
-import type { TablesUpdate } from "@/integrations/supabase/types";
 
 export const Route = createFileRoute("/_authenticated/admin/clients/$clientId")({
   head: () => ({
@@ -33,7 +39,20 @@ export const Route = createFileRoute("/_authenticated/admin/clients/$clientId")(
   component: ClientPage,
 });
 
-const profileFields: { key: keyof TablesUpdate<"clients">; label: string; multiline?: boolean; mono?: boolean }[] = [
+type ProfileKey = Extract<
+  keyof AdminClient,
+  | "name"
+  | "contact_name"
+  | "contact_email"
+  | "contact_phone"
+  | "billing_address"
+  | "confirmation_email"
+  | "fedex_account"
+  | "ups_account"
+  | "notes"
+>;
+
+const profileFields: { key: ProfileKey; label: string; multiline?: boolean; mono?: boolean }[] = [
   { key: "name", label: "Company name" },
   { key: "contact_name", label: "Main contact" },
   { key: "contact_email", label: "Contact email" },
@@ -99,24 +118,12 @@ type ClientRow = AdminClient;
 function ShopCode({ clientId }: { clientId: string }) {
   const { data, isPending } = useQuery({
     queryKey: ["admin", "shop-code", clientId],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("client_shop_codes").select("code").eq("client_id", clientId).maybeSingle();
-      if (error) throw error;
-      return data?.code ?? "";
-    },
+    queryFn: () => getShopCode({ data: { clientId } }),
   });
   const [draft, setDraft] = useState<string | null>(null);
   const value = draft ?? data ?? "";
   const save = useAdminMutation(
-    async (code: string) => {
-      if (code === "") return supabase.from("client_shop_codes").delete().eq("client_id", clientId);
-      const res = await supabase
-        .from("client_shop_codes")
-        .upsert({ client_id: clientId, code, updated_at: new Date().toISOString() });
-      // Shop codes are unique: the typed code is what picks the shop on the Shop screen.
-      if (res.error?.code === "23505") return { error: new Error("That code is already in use. Please choose a different one.") };
-      return res;
-    },
+    (code: string) => saveShopCode({ data: { clientId, code } }),
     { success: "Shop code saved", onDone: () => setDraft(null) },
   );
   const valid = value === "" || /^\d{4}$/.test(value);
@@ -157,18 +164,25 @@ function ProfileForm({ client }: { client: ClientRow }) {
     Object.fromEntries(profileFields.map((f) => [f.key, String(client[f.key as keyof ClientRow] ?? "")])),
   );
   const save = useAdminMutation(
-    (patch: TablesUpdate<"clients">) => supabase.from("clients").update(patch).eq("id", client.id),
+    (patch: Record<ProfileKey, string | null>) => saveCompany({ data: { id: client.id, ...patch } }),
     { success: "Client saved" },
   );
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const patch: Record<string, string | null> = {};
-    for (const f of profileFields) {
-      const v = (values[f.key] ?? "").trim();
-      patch[f.key] = v === "" ? null : v;
-    }
-    if (!patch["name"]) return;
-    save.mutate({ ...patch, name: patch["name"], updated_at: new Date().toISOString() });
+    const field = (key: ProfileKey) => (values[key] ?? "").trim() || null;
+    const name = field("name");
+    if (!name) return;
+    save.mutate({
+      name,
+      contact_name: field("contact_name"),
+      contact_email: field("contact_email"),
+      contact_phone: field("contact_phone"),
+      billing_address: field("billing_address"),
+      confirmation_email: field("confirmation_email"),
+      fedex_account: field("fedex_account"),
+      ups_account: field("ups_account"),
+      notes: field("notes"),
+    });
   }
   return (
     <form onSubmit={onSubmit} className="grid max-w-3xl gap-5 rounded-xl border border-border bg-card p-6 shadow-soft md:grid-cols-2">
@@ -204,13 +218,13 @@ function Codes({
 }) {
   const [form, setForm] = useState({ code: "", description: "" });
   const add = useAdminMutation(
-    () => supabase.from("billing_codes").insert({ client_id: clientId, code: form.code.trim(), description: form.description.trim() || null }),
+    () => addBillingCode({ data: { clientId, code: form.code.trim(), description: form.description.trim() || null } }),
     { success: "Billing code added", onDone: () => setForm({ code: "", description: "" }) },
   );
   const toggle = useAdminMutation((v: { id: string; active: boolean }) =>
-    supabase.from("billing_codes").update({ active: v.active }).eq("id", v.id),
+    setBillingCodeActive({ data: v }),
   );
-  const remove = useAdminMutation((id: string) => supabase.from("billing_codes").delete().eq("id", id), { success: "Removed" });
+  const remove = useAdminMutation((id: string) => removeBillingCode({ data: { id } }), { success: "Removed" });
   return (
     <div className="max-w-3xl">
       <form

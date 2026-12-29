@@ -1,86 +1,78 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sendOrderConfirmation } from "@/lib/order-email.server";
-import { sendLovableEmail, EmailAPIError } from "@lovable.dev/email-js";
 
-vi.mock("@lovable.dev/email-js", async (original) => ({
-  ...await original<typeof import("@lovable.dev/email-js")>(),
-  sendLovableEmail: vi.fn(),
+vi.mock("@/lib/db.server", () => ({
+  row: async () => ({
+    order_number: 123,
+    created_at: "2026-12-22T15:00:00.000Z",
+    status: "submitted",
+    tracking_number: null,
+    team_member_name: "Test member",
+    team_member_email: "member@example.com",
+    shipping_carrier: "ups",
+    shipping_account: "1234",
+    billing_code: null,
+    notes: null,
+    client: { name: "Test company", confirmation_email: "client@example.com" },
+    event: { name: "Test event", start_date: "2027-01-01", end_date: null, date_label: null, venue: null, city: null, booth: null, shipping_address: null, shipping_deadline: null },
+    events_email: "events@example.com, rocky@example.com, EVENTS@example.com",
+    order_items: [],
+  }),
 }));
+
+const send = vi.fn();
+const sent = () =>
+  send.mock.calls.map(([, init]) => ({
+    ...(JSON.parse(init.body) as { to: string[]; from: string; reply_to: string; subject: string; html: string; text: string }),
+    key: (init.headers as Record<string, string>)["idempotency-key"],
+  }));
+
 beforeEach(() => {
-  vi.stubEnv("LOVABLE_API_KEY", "unit-test-only");
-  vi.mocked(sendLovableEmail).mockReset();
-  vi.mocked(sendLovableEmail).mockResolvedValue({ status: "sent" } as Awaited<ReturnType<typeof sendLovableEmail>>);
+  vi.stubEnv("RESEND_API_KEY", "unit-test-only");
+  vi.stubEnv("VERCEL_ENV", "production");
+  send.mockReset().mockImplementation(async () => Response.json({ id: "1" }));
+  vi.stubGlobal("fetch", send);
+  vi.spyOn(console, "error").mockImplementation(() => {});
 });
-
-vi.mock("@/integrations/supabase/client.server", () => ({
-  supabaseAdmin: {
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          maybeSingle: async () => ({
-            error: null,
-            data: {
-              order_number: 123,
-              created_at: "2026-12-22",
-              status: "submitted",
-              tracking_number: null,
-              team_member_name: "Test member",
-              team_member_email: "member@example.com",
-              shipping_carrier: "ups",
-              shipping_account: "1234",
-              billing_code: null,
-              notes: null,
-              clients: {
-                name: "Test company",
-                confirmation_email: "client@example.com",
-                admin_groups: { events_email: "events@example.com, rocky@example.com, EVENTS@example.com" },
-              },
-              events: { name: "Test event", start_date: "2027-01-01", end_date: null, venue: null, city: null, booth: null, shipping_address: null, shipping_deadline: null },
-              order_items: [],
-            },
-          }),
-        }),
-      }),
-    }),
-  },
-}));
 
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
-it("sends confirmations individually to every Events recipient with the configured sender and reply-to", async () => {
+it("sends confirmations one by one to everyone, with the events address for replies", async () => {
   expect(await sendOrderConfirmation("test-order")).toEqual({ sent: true });
-  const calls = vi.mocked(sendLovableEmail).mock.calls;
-  expect(calls.map(([payload]) => payload.to)).toEqual(["member@example.com", "client@example.com", "events@example.com", "rocky@example.com"]);
-  expect(calls[0]?.[0]).toMatchObject({
-    sender_domain: "notify.helloheart.ortizandco.com",
-    from: { name: "Ortiz&Co. Events", address: "noreply@notify.helloheart.ortizandco.com" },
-    reply_to: "events@example.com", subject: "Order #123 confirmed – Test event", essential: true,
-    idempotency_key: "order-confirmation-test-order-0",
+  expect(sent().map((m) => m.to[0])).toEqual(["member@example.com", "client@example.com", "events@example.com", "rocky@example.com"]);
+  expect(sent()[0]).toMatchObject({
+    from: "Ortiz&Co. Events <noreply@notify.helloheart.ortizandco.com>",
+    reply_to: "events@example.com",
+    subject: "Order #123 confirmed – Test event",
+    key: "order-confirmation-test-order-0",
   });
-  expect(calls[0]?.[0].html).toContain("Order #");
-  expect(calls[0]?.[0].text).toContain("Test event");
+  expect(sent()[0]?.html).toContain("Order #");
+  expect(sent()[0]?.text).toContain("Test event");
 });
 
-it("sends a manual summary only to the member and gives separate clicks separate send identities", async () => {
+it("sends a manual summary only to the team member, and each click is a new email", async () => {
   expect(await sendOrderConfirmation("test-order", true)).toEqual({ sent: true });
   expect(await sendOrderConfirmation("test-order", true)).toEqual({ sent: true });
-  const calls = vi.mocked(sendLovableEmail).mock.calls;
-  expect(calls.map(([payload]) => payload.to)).toEqual(["member@example.com", "member@example.com"]);
-  expect(calls[0]?.[0].subject).toBe("Order #123 summary – Test event");
-  expect(calls[0]?.[0].idempotency_key).not.toBe(calls[1]?.[0].idempotency_key);
+  expect(sent().map((m) => m.to[0])).toEqual(["member@example.com", "member@example.com"]);
+  expect(sent()[0]?.subject).toBe("Order #123 summary – Test event");
+  expect(sent()[0]?.key).not.toBe(sent()[1]?.key);
 });
 
-it("does not retry or bypass a suppressed recipient, but still sends the other confirmation copies", async () => {
-  vi.mocked(sendLovableEmail).mockRejectedValueOnce(new EmailAPIError(403, "Suppressed", null, "recipient_suppressed"));
+it("still sends the other copies when one is refused, and says so", async () => {
+  send.mockImplementationOnce(async () => Response.json({ name: "validation_error" }, { status: 403 }));
   expect(await sendOrderConfirmation("test-order")).toMatchObject({ sent: false });
-  expect(sendLovableEmail).toHaveBeenCalledTimes(4);
+  expect(send).toHaveBeenCalledTimes(4);
 });
 
-it("reports an unverified domain without throwing away the saved order", async () => {
-  vi.mocked(sendLovableEmail).mockRejectedValue(new EmailAPIError(403, "Domain not verified", null, "domain_not_verified"));
-  expect(await sendOrderConfirmation("test-order", true)).toMatchObject({ sent: false });
-  expect(sendLovableEmail).toHaveBeenCalledTimes(1);
+it("never emails real people from a test version", async () => {
+  vi.stubEnv("VERCEL_ENV", "preview");
+  expect(await sendOrderConfirmation("test-order")).toMatchObject({ sent: false });
+  expect(send).not.toHaveBeenCalled();
+  vi.stubEnv("TEST_EMAIL_TO", "tester@example.com");
+  expect(await sendOrderConfirmation("test-order")).toEqual({ sent: true });
+  expect(new Set(sent().map((m) => m.to[0]))).toEqual(new Set(["tester@example.com"]));
 });

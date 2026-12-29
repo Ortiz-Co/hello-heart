@@ -130,6 +130,7 @@ function EnterCode({ clientId, access }: { clientId: string; access: ShopAccess 
       eyebrow={`Shop ${access.name}`}
       pending={mutation.isPending}
       wrong={tries > 0}
+      locked={mutation.data?.ok === false && mutation.data.locked}
       onCode={(code) => mutation.mutate({ data: { clientId, code } })}
     />
   );

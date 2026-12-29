@@ -29,39 +29,11 @@
  * 2. Register it in @theme inline as --color-<name>: var(--<name>)
  */
 
-/* Minion Pro: same body font as the Ortiz&Co Kit Site, served from this project's assets. */
+/* Crimson Pro: the heading font in the Ortiz&Co. design system. */
 @font-face {
-  font-family: "Minion Pro";
-  src: url("/__l5e/assets-v1/a17aa940-a121-4dfc-bb90-b2566ac21ac1/MinionPro-Regular.woff") format("woff");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Minion Pro";
-  src: url("/__l5e/assets-v1/f8cf3a03-35b0-4e55-9ad1-7747a6b35578/MinionPro-It.woff") format("woff");
-  font-weight: 400;
-  font-style: italic;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Minion Pro";
-  src: url("/__l5e/assets-v1/57ba2352-6041-4afd-bb6c-e16e78986f84/MinionPro-Medium.woff") format("woff");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Minion Pro";
-  src: url("/__l5e/assets-v1/5f445893-e9ad-469d-90c1-9836d130fe36/MinionPro-Semibold.woff") format("woff");
-  font-weight: 600;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Minion Pro";
-  src: url("/__l5e/assets-v1/aea284dc-ef0f-4bac-8c30-b36f78bccadd/MinionPro-Bold.woff") format("woff");
-  font-weight: 700;
+  font-family: "Crimson Pro";
+  src: url("./assets/fonts/CrimsonPro-Variable.woff2") format("woff2");
+  font-weight: 200 900;
   font-style: normal;
   font-display: swap;
 }
@@ -113,7 +85,7 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-link: var(--link);
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Minion Pro", Georgia, "Times New Roman", serif;
+  --font-display: "Crimson Pro", Georgia, "Times New Roman", serif;
   --font-navigation: "Inter", ui-sans-serif, system-ui, sans-serif;
   --shadow-soft: var(--elev-soft);
   --shadow-lift: var(--elev-lift);

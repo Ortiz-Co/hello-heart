@@ -4,7 +4,7 @@ import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { archiveEvent, createEvent } from "@/lib/admin.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -46,7 +46,7 @@ function Events() {
   const [showPast, setShowPast] = useState(false);
   const [busy, setBusy] = useState(false);
   const removeEvent = useAdminMutation(
-    (id: string) => supabase.from("events").update({ archived: true }).eq("id", id),
+    (id: string) => archiveEvent({ data: { id } }),
     { success: "Event removed. Existing orders were kept.", extraKeys: [["events"], ["shop", "catalog"], ["shop", "event"]] },
   );
 
@@ -87,20 +87,18 @@ function Events() {
                 busy={busy || !clientId}
                 onSubmit={async (v) => {
                   setBusy(true);
-                  const { data, error } = await supabase
-                    .from("events")
-                    .insert({ ...toEventPatch(v), client_id: clientId })
-                    .select("id")
-                    .single();
-                  if (error) {
-                    setBusy(false);
+                  let made: { id: string };
+                  try {
+                    made = await createEvent({ data: { clientId, event: toEventPatch(v) } });
+                  } catch (error) {
                     toast.error(errorMessage(error));
                     return;
+                  } finally {
+                    setBusy(false);
                   }
-                  setBusy(false);
                   await qc.invalidateQueries({ queryKey: ["admin"] });
                   setOpen(false);
-                  navigate({ to: "/admin/events/$eventId", params: { eventId: data.id } });
+                  navigate({ to: "/admin/events/$eventId", params: { eventId: made.id } });
                 }}
               />
             </DialogContent>

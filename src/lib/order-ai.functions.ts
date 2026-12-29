@@ -1,45 +1,50 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { orderAiSummarySchema, orderSummarySourceKey, type OrderAiResult } from "./order-ai";
+import { requireMember } from "@/lib/auth-middleware";
+import { row, rows } from "@/lib/db.server";
+import { orderAiSummarySchema, orderSummarySourceKey, type OrderAiResult, type OrderSummarySource } from "./order-ai";
+import { aiIsOn, generateOrderAiSummary, orderAiError } from "./order-ai.server";
 
 export const getOrderAiSummary = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireMember])
   .inputValidator((input: unknown) => z.object({ orderId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }): Promise<OrderAiResult> => {
-    const { data: admin, error: roleError } = await context.supabase.rpc("is_admin");
-    if (roleError || !admin) throw new Error("Only admins can read order summaries.");
-    // The caller's RLS is authoritative before any privileged summary write or AI call.
-    const { data: order, error } = await context.supabase.from("orders")
-      .select("notes, order_items(item_name, quantity)").eq("id", data.orderId).maybeSingle();
-    if (error || !order) throw new Error("Order not found.");
+    const order = await row<OrderSummarySource>(
+      `select o.notes, (select coalesce(json_agg(json_build_object('item_name', l.item_name, 'quantity', l.quantity)), '[]')
+                          from order_items l where l.order_id = o.id) as order_items
+         from orders o where o.id = $1 and o.client_id = any ($2)`,
+      [data.orderId, context.member.clientIds],
+    );
+    if (!order) throw new Error("Order not found.");
     const bytes = new TextEncoder().encode(`v1:${orderSummarySourceKey(order)}`);
-    const digest = await crypto.subtle.digest("SHA-256", bytes);
-    const sourceHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const read = async (): Promise<OrderAiResult> => {
-      const { data: cached, error: readError } = await supabaseAdmin.from("order_ai_summaries")
-        .select("status, summary, error").eq("order_id", data.orderId).eq("source_hash", sourceHash).maybeSingle();
-      if (readError || !cached) throw new Error("The order summary could not be loaded.");
-      if (cached.status === "complete" && cached.summary) return { status: "complete", summary: orderAiSummarySchema.parse(JSON.parse(cached.summary)) };
-      if (cached.status === "failed") return { status: "failed", summary: null, error: cached.error ?? "The AI summary is unavailable." };
-      return { status: "pending", summary: null };
-    };
-    // Unique order/source key prevents reloads or simultaneous admins from paying for duplicates.
-    const { error: claimError } = await supabaseAdmin.from("order_ai_summaries").insert({ order_id: data.orderId, source_hash: sourceHash });
-    if (claimError?.code === "23505") return read();
-    if (claimError) throw new Error("The order summary could not be started.");
-    const { generateOrderAiSummary, orderAiError } = await import("./order-ai.server");
+    const sourceHash = Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex");
+    const key = [data.orderId, sourceHash];
+    const saved = await row(
+      "select status, summary, error from order_ai_summaries where order_id = $1 and source_hash = $2",
+      key,
+    );
+    if (saved?.status === "complete" && saved.summary)
+      return { status: "complete", summary: orderAiSummarySchema.parse(JSON.parse(saved.summary)) };
+    if (!aiIsOn()) return { status: "off", summary: null };
+    if (saved?.status === "failed")
+      return { status: "failed", summary: null, error: saved.error ?? "The AI summary is unavailable." };
+    // The order and its contents are the key, so reloads or two people at once never pay twice.
+    const claimed = await row(
+      "insert into order_ai_summaries (order_id, source_hash) values ($1, $2) on conflict do nothing returning order_id",
+      key,
+    );
+    if (!claimed) return { status: "pending", summary: null };
+    const finish = (status: string, summary: string | null, error: string | null) =>
+      rows("update order_ai_summaries set status = $3, summary = $4, error = $5 where order_id = $1 and source_hash = $2", [
+        ...key, status, summary, error,
+      ]);
     try {
       const summary = await generateOrderAiSummary(order);
-      const { error: saveError } = await supabaseAdmin.from("order_ai_summaries")
-        .update({ status: "complete", summary: JSON.stringify(summary) }).eq("order_id", data.orderId).eq("source_hash", sourceHash);
-      if (saveError) throw new Error("The AI summary could not be saved.");
+      await finish("complete", JSON.stringify(summary), null);
       return { status: "complete", summary };
     } catch (error) {
       const message = orderAiError(error);
-      await supabaseAdmin.from("order_ai_summaries").update({ status: "failed", error: message })
-        .eq("order_id", data.orderId).eq("source_hash", sourceHash);
+      await finish("failed", null, message);
       return { status: "failed", summary: null, error: message };
     }
   });

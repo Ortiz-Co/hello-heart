@@ -3,7 +3,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Pencil, Save, Trash2 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import {
+  addTeamMember,
+  removeTeamMember,
+  saveTeamMember,
+  setTeamMemberActive,
+  setTeamMemberCard,
+} from "@/lib/admin.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -66,19 +72,21 @@ function Team({
   const [editing, setEditing] = useState<TeamMember | null>(null);
   const add = useAdminMutation(
     () =>
-      supabase.from("team_members").insert({
-        client_id: clientId,
-        name: form.name.trim(),
-        email: form.email.trim() || null,
-        title: form.title.trim() || null,
-        credit_card_last4: form.last4 || null,
+      addTeamMember({
+        data: {
+          clientId,
+          name: form.name.trim(),
+          email: form.email.trim() || null,
+          title: form.title.trim() || null,
+          credit_card_last4: form.last4 || null,
+        },
       }),
     { success: "Team member added", onDone: () => setForm({ name: "", email: "", title: "", last4: "" }) },
   );
   const toggle = useAdminMutation((v: { id: string; active: boolean }) =>
-    supabase.from("team_members").update({ active: v.active }).eq("id", v.id),
+    setTeamMemberActive({ data: v }),
   );
-  const remove = useAdminMutation((id: string) => supabase.from("team_members").delete().eq("id", id), { success: "Removed" });
+  const remove = useAdminMutation((id: string) => removeTeamMember({ data: { id } }), { success: "Removed" });
   const sorted = [...members].sort((a, b) => a.name.localeCompare(b.name));
   return (
     <div className="max-w-5xl">
@@ -130,7 +138,7 @@ function MemberCardLast4({ member }: { member: { id: string; name: string; credi
   const [draft, setDraft] = useState<string | null>(null);
   const value = draft ?? member.credit_card_last4 ?? "";
   const save = useAdminMutation(
-    (last4: string) => supabase.from("team_members").update({ credit_card_last4: last4 || null }).eq("id", member.id),
+    (last4: string) => setTeamMemberCard({ data: { id: member.id, last4: last4 || null } }),
     { success: "Card ending saved", onDone: () => setDraft(null) },
   );
   return (
@@ -150,10 +158,10 @@ function MemberCardLast4({ member }: { member: { id: string; name: string; credi
 function MemberEditForm({ member, onClose }: { member: TeamMember; onClose: () => void }) {
   const [form, setForm] = useState({ name: member.name, email: member.email ?? "", title: member.title ?? "", last4: member.credit_card_last4 ?? "" });
   const save = useAdminMutation(
-    () => supabase.from("team_members").update({
-      name: form.name.trim(), email: form.email.trim() || null,
+    () => saveTeamMember({ data: {
+      id: member.id, name: form.name.trim(), email: form.email.trim() || null,
       title: form.title.trim() || null, credit_card_last4: form.last4 || null,
-    }).eq("id", member.id),
+    } }),
     { success: "Team member saved", onDone: onClose },
   );
   return (

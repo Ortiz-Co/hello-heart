@@ -1,7 +1,7 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { setOrderStatus } from "@/lib/admin.functions";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState, PageHeader } from "@/components/app/page-header";
 import { OrderDetail } from "@/components/app/order-detail";
@@ -39,7 +39,7 @@ function AdminOrder() {
   const { placed } = Route.useSearch();
   const { data: order } = useSuspenseQuery(adminOrderQuery(orderId));
   const setStatus = useAdminMutation(
-    (status: OrderStatus) => supabase.from("orders").update({ status }).eq("id", orderId),
+    (status: OrderStatus) => setOrderStatus({ data: { id: orderId, status } }),
     { success: "Status updated", extraKeys: [["order", orderId], ["orders"]] },
   );
   if (!order) return null;

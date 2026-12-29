@@ -1,6 +1,5 @@
 import { Body, Container, Head, Heading, Html, Img, Preview, Section, Text } from "@react-email/components";
 import { lastFour, orderEmailSections, type OrderEmailData } from "@/lib/order-email";
-import emailLogo from "@/assets/ortiz-co-email-logo.png.asset.json";
 
 export interface OrderMessageProps { order?: OrderEmailData }
 export const previewOrder: OrderEmailData = {
@@ -31,7 +30,7 @@ export function OrderMessage({ order = previewOrder, summaryOnly = false }: Orde
     <Body style={{ margin: 0, backgroundColor: "#ffffff", fontFamily: "Inter, Arial, sans-serif", color: "#111111" }}>
       <Container style={{ maxWidth: 600, padding: "32px 24px" }}>
         <Section style={{ backgroundColor: "#000000", borderRadius: 8, padding: "24px", marginBottom: 20, textAlign: "center" }}>
-          <Img src={new URL(emailLogo.url, "https://helloheart.ortizandco.com").href} alt="Ortiz&Co." width={177} height={31} style={{ display: "block", maxWidth: "100%", margin: "0 auto" }} />
+          <Img src="https://helloheart.ortizandco.com/email-logo.png" alt="Ortiz&Co." width={177} height={31} style={{ display: "block", maxWidth: "100%", margin: "0 auto" }} />
         </Section>
         <Heading style={{ fontSize: 22, margin: "0 0 16px" }}>Order #{order.orderNumber} {summaryOnly ? "summary" : "received"}</Heading>
         {summaryOnly ? <Text>{`Here is the latest summary of your order for ${event.name}.`}</Text> : <>

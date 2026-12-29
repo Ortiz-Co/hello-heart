@@ -3,14 +3,13 @@ import { toast } from "sonner";
 import { openAdminShop } from "@/lib/admin-shop.functions";
 import { saveShopPass } from "@/lib/shop-pass";
 import { errorMessage } from "@/lib/format";
-import { createFileRoute, Link, Outlet, redirect, retainSearchParams, useLocation } from "@tanstack/react-router";
-import { Boxes, CalendarDays, ClipboardPlus, LayoutDashboard, LogOut, Receipt, Settings, Users, Store } from "lucide-react";
-import helloHeartLogo from "@/assets/hello-heart-wordmark.svg.asset.json";
+import { createFileRoute, Link, Outlet, retainSearchParams, useLocation } from "@tanstack/react-router";
+import { Boxes, CalendarDays, ClipboardPlus, LayoutDashboard, LogOut, Receipt, Settings, ShieldCheck, Users, Store } from "lucide-react";
+import helloHeartLogo from "@/assets/hello-heart-wordmark.svg";
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { adminClientsQuery } from "@/lib/admin-queries";
 import { useAdminCompany } from "@/hooks/use-admin-company";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useSignOut } from "@/hooks/use-sign-out";
 import { shopAddress } from "@/lib/shop-address";
 
 export const Route = createFileRoute("/_authenticated/admin")({
@@ -18,9 +17,6 @@ export const Route = createFileRoute("/_authenticated/admin")({
     typeof s["client"] === "string" && s["client"] ? { client: s["client"] } : {},
   search: { middlewares: [retainSearchParams(["client"])] },
   loader: ({ context }) => context.queryClient.ensureQueryData(adminClientsQuery()),
-  beforeLoad: ({ context }) => {
-    if (!context.access.is_admin) throw redirect({ to: "/dashboard" });
-  },
   component: AdminLayout,
 });
 
@@ -31,12 +27,12 @@ const nav = [
   { to: "/admin/events", label: "Events", icon: CalendarDays, exact: false },
   { to: "/admin/inventory", label: "Inventory", icon: Boxes, exact: false },
   { to: "/admin/team", label: "Team", icon: Users, exact: false },
+  { to: "/admin/users", label: "Users", icon: ShieldCheck, exact: false, fullAdmin: true },
   { to: "/admin/settings", label: "Settings", icon: Settings, exact: false },
 ] as const;
 
 function AdminLayout() {
-  const { access } = Route.useRouteContext();
-  const signOut = useSignOut();
+  const { me } = Route.useRouteContext();
   const company = useAdminCompany();
   const { data: companies } = useSuspenseQuery(adminClientsQuery());
   const navigate = Route.useNavigate();
@@ -76,11 +72,11 @@ function AdminLayout() {
           <Link to="/admin" className="flex min-w-0 items-center gap-3">
             {company?.name === "Hello Heart" || company?.name === "Hello Heart CR" ? (
               <>
-                <img src={helloHeartLogo.url} alt="Hello Heart" className="brand-wordmark-white h-6 w-auto min-w-0" />
+                <img src={helloHeartLogo} alt="Hello Heart" className="brand-wordmark-white h-6 w-auto min-w-0" />
                 {company?.name === "Hello Heart CR" ? <span className="shrink-0 font-navigation text-sm font-semibold text-sidebar-foreground">CR</span> : null}
               </>
             ) : (
-              <span className="truncate font-display text-xl font-semibold text-white">{access.group_name}</span>
+              <span className="truncate font-display text-xl font-semibold text-white">{company?.name ?? "Hello Heart"}</span>
             )}
             <span className="shrink-0 rounded bg-sidebar-accent px-1.5 py-0.5 font-navigation text-[10px] font-bold uppercase tracking-widest text-sidebar-primary">
               Admin
@@ -96,20 +92,20 @@ function AdminLayout() {
             <button type="button" disabled={!company || shop.isPending} onClick={viewShop} title="Open shop in a new tab" className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 text-sm font-medium text-sidebar-primary transition-colors hover:bg-sidebar-accent hover:text-white disabled:opacity-50">
               <Store className="size-4" aria-hidden="true" /> {shop.isPending ? "Opening shop…" : "View shop"}
             </button>
-            <button
-              type="button"
-              onClick={signOut}
+            <a
+              href="/api/auth/logout"
+              title={`Signed in as ${me.email}`}
               className="inline-flex h-9 shrink-0 whitespace-nowrap items-center gap-2 rounded-md px-3 text-sm font-medium text-sidebar-primary transition-colors hover:bg-sidebar-accent hover:text-white"
             >
               <LogOut className="size-4" aria-hidden="true" /> Sign out
-            </button>
+            </a>
           </div>
         </div>
       </header>
       <div className="md:grid md:grid-cols-[256px_minmax(0,1fr)]">
         <aside className="border-sidebar-border bg-sidebar text-sidebar-foreground md:sticky md:top-16 md:h-[calc(100vh-4rem)] md:overflow-y-auto md:border-r">
           <nav className="flex gap-1 overflow-x-auto px-3 py-3 md:flex-col md:overflow-visible md:py-6" aria-label="Admin">
-            {nav.map((n) => (
+            {nav.filter((n) => !("fullAdmin" in n) || me.isFullAdmin).map((n) => (
               <Link
                 key={n.to}
                 to={n.to}

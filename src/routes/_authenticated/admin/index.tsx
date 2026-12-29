@@ -39,7 +39,6 @@ function Stat({ label, value, hint }: { label: string; value: number | string; h
 function Overview() {
   const company = useAdminCompany();
   const { data: orders } = useSuspenseQuery(adminOrdersQuery(company ? { client: company.id } : {}));
-  const { access } = Route.useRouteContext();
   const { data: events } = useSuspenseQuery(adminEventsQuery(company?.id));
   const upcoming = events.filter(isUpcoming);
   const open = orders.filter((o) => o.status === "submitted" || o.status === "processing");
@@ -50,7 +49,7 @@ function Overview() {
 
   return (
     <div>
-      <PageHeader eyebrow={`${company?.name ?? access.group_name ?? ""} admin`.trim()} title="Overview" />
+      <PageHeader eyebrow={`${company?.name ?? ""} admin`.trim()} title="Overview" />
       <div className="mb-10 grid gap-4 sm:grid-cols-3">
         <Stat label="Open orders" value={open.length} hint="Submitted or processing" />
         <Stat label="Orders this month" value={thisMonth.length} />

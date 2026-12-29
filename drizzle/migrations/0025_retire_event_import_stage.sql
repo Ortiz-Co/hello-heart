@@ -1,1 +1,0 @@
-COMMENT ON TABLE public.event_import_stage IS 'DEPRECATED: completed one-time 2027 event CSV import on December 28, 2026. All 190 entries verified in Hello Heart; no application reads this private staging table.';

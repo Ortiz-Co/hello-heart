@@ -1,10 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { orderSummaryInput, orderSummarySourceKey } from "@/lib/order-ai";
 import { generateOrderAiSummary } from "@/lib/order-ai.server";
-const gateway = vi.hoisted(() => vi.fn());
-vi.mock("@lovable.dev/ai-gateway", async original => ({
-  ...await original<typeof import("@lovable.dev/ai-gateway")>(), streamResponse: gateway,
-}));
 const source = { order_items: [{ item_name: "Banner", quantity: 3 }, { item_name: "Table", quantity: 1 }], notes: "Advanced Warehouse Address\n123 Main St\nBoston\n\nNotes\nUse the side entrance.\n\nAdditional labor requested\nTwo people for booth setup.\n\nPayment\nJane — card ending 1234" };
 describe("order AI input", () => {
   it("keeps exact ordered product names and quantities", () => {
@@ -24,20 +20,17 @@ describe("order AI input", () => {
     expect(orderSummaryInput({ order_items: [], notes: null }).notes).toBe("");
   });
 });
-it("consumes the complete typed stream into separate items, labor and comments sections", async () => {
+const answer = (choice: unknown) =>
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ choices: [choice] })));
+afterEach(() => vi.unstubAllGlobals());
+it("reads a complete answer into separate items, labor and comments sections", async () => {
   const expected = { items: "3 banners and 1 table.", labor: "Two people requested for booth setup.", comments: "Use the side entrance." };
-  gateway.mockResolvedValueOnce((async function* () {
-    yield { type: "response.output_text.delta", delta: JSON.stringify(expected) };
-    yield { type: "response.completed" };
-  })());
+  answer({ finish_reason: "stop", message: { content: JSON.stringify(expected) } });
   expect(await generateOrderAiSummary(source)).toEqual(expected);
-  expect(gateway.mock.calls[0]?.[0]).toMatchObject({ model: "openai/gpt-6-astra", text: { format: { type: "json_schema", strict: true } } });
 });
-it("never displays a partial stream as a finished summary", async () => {
-  gateway.mockResolvedValueOnce((async function* () { yield { type: "response.output_text.delta", delta: "{}" }; })());
+it("never shows a cut-off answer or a refusal as a finished summary", async () => {
+  answer({ finish_reason: "length", message: { content: "{}" } });
   await expect(generateOrderAiSummary(source)).rejects.toThrow("complete summary");
-});
-it("rejects a model refusal even when the stream ends normally", async () => {
-  gateway.mockResolvedValueOnce((async function* () { yield { type: "response.refusal.done" }; yield { type: "response.completed" }; })());
+  answer({ finish_reason: "stop", message: { content: null, refusal: "No" } });
   await expect(generateOrderAiSummary(source)).rejects.toThrow("complete summary");
 });

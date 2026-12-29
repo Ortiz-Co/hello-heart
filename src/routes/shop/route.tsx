@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { EmptyState } from "@/components/app/page-header";
 import { ShopUserMenu } from "@/components/app/shop-user-menu";
 import { shopAccessQuery } from "@/lib/shop-queries";
-import ortizLogo from "@/assets/ortiz-co-logo-white.svg.asset.json";
-import helloHeartLogo from "@/assets/hello-heart-wordmark.svg.asset.json";
+import ortizLogo from "@/assets/ortiz-and-co-logo-reversed.svg";
+import helloHeartLogo from "@/assets/hello-heart-wordmark.svg";
 import { shopClientId } from "@/lib/shop-address";
 
 export const Route = createFileRoute("/shop")({
@@ -36,18 +36,20 @@ function ShopLayout() {
             <Link to="/shop/$clientId" params={{ clientId }} className="flex min-w-0 shrink items-center gap-2">
               {brand?.name === "Hello Heart CR" ? (
                 <>
-                  <img src={helloHeartLogo.url} alt="Hello Heart" className="brand-wordmark-white h-6 w-auto min-w-0 max-w-full" />
+                  <img src={helloHeartLogo} alt="Hello Heart" className="brand-wordmark-white h-6 w-auto min-w-0 max-w-full" />
                   <span className="shrink-0 font-navigation text-sm font-semibold text-sidebar-foreground">CR</span>
                 </>
+              ) : brand?.name === "Hello Heart" ? (
+                <img src={helloHeartLogo} alt={brand.name} className="brand-wordmark-white h-6 w-auto max-w-full" />
               ) : brand?.logo ? (
-                <img src={brand.logo} alt={brand.name} className={`h-6 w-auto max-w-full ${brand.name === "Hello Heart" ? "brand-wordmark-white" : ""}`} />
+                <img src={brand.logo} alt={brand.name} className="h-6 w-auto max-w-full" />
               ) : (
                 <span className="truncate font-navigation text-lg font-semibold text-sidebar-foreground">{brand?.name ?? ""}</span>
               )}
             </Link>
             <div className="flex shrink-0 flex-col gap-1 border-l border-sidebar-foreground/25 pl-3 sm:pl-5">
               <span className="font-navigation text-[10px] leading-none text-sidebar-foreground/70">powered by</span>
-              <img src={ortizLogo.url} alt="Ortiz&Co." width={177} height={31} className="h-auto w-20 sm:w-24" />
+              <img src={ortizLogo} alt="Ortiz&Co." width={240} height={43} className="h-auto w-20 sm:w-24" />
             </div>
             </div>
           ) : (

@@ -1,6 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { PortalCodeEntry } from "@/components/app/portal-code-entry";
-import helloHeartLogo from "@/assets/hello-heart-wordmark.svg.asset.json";
+import helloHeartLogo from "@/assets/hello-heart-wordmark.svg";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -28,8 +28,8 @@ function Index() {
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-30 border-b border-sidebar-border bg-sidebar">
         <div className="mx-auto grid h-16 max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-4 sm:px-6">
-          <img src={helloHeartLogo.url} alt="Hello Heart" className="brand-wordmark-white h-7 w-auto max-w-[65%]" />
-          <span className="text-sm text-sidebar-foreground">Ordering portal</span>
+          <img src={helloHeartLogo} alt="Hello Heart" className="brand-wordmark-white h-7 w-auto max-w-[65%]" />
+          <Link to="/admin" className="text-sm text-sidebar-foreground hover:underline">Staff sign-in</Link>
         </div>
       </header>
 

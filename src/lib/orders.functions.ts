@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireMember } from "@/lib/auth-middleware";
+import { isRuleMessage, row } from "@/lib/db.server";
+import { sendOrderConfirmation } from "@/lib/order-email.server";
 
 const orderInput = z.object({
   eventId: z.string().uuid(),
@@ -14,35 +16,43 @@ const orderInput = z.object({
     .max(500),
 });
 
+/** Staff enter an order for a customer. It is recorded under the signed-in person's name. */
 export const submitOrder = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireMember])
   .inputValidator((d: unknown) => orderInput.parse(d))
   .handler(async ({ data, context }) => {
-    const { data: orderId, error } = await context.supabase.rpc("admin_place_order", {
-      p_event_id: data.eventId,
-      p_team_member_id: data.teamMemberId,
-      p_billing_code_id: data.billingCodeId as string,
-      p_shipping_carrier: data.shippingCarrier,
-      p_notes: data.notes,
-      p_items: data.items.map((i) => ({ item_id: i.itemId, quantity: i.quantity })),
-    });
-    if (error || !orderId) {
-      return { ok: false as const, error: error?.message ?? "The order could not be placed." };
+    const { member } = context;
+    const event = await row("select client_id from events where id = $1", [data.eventId]);
+    if (!event || !member.clientIds.includes(event.client_id)) {
+      return { ok: false as const, error: "This event is not available." };
     }
-    const { sendOrderConfirmation } = await import("@/lib/order-email.server");
+    let orderId: string;
+    try {
+      orderId = (await row("select create_order_checked($1, $2, $3, $4, $5, $6, $7, $8) as id", [
+        data.eventId,
+        data.teamMemberId,
+        data.billingCodeId,
+        data.shippingCarrier,
+        data.notes,
+        JSON.stringify(data.items.map((i) => ({ item_id: i.itemId, quantity: i.quantity }))),
+        member.id,
+        member.email,
+      ]))!.id;
+    } catch (error) {
+      if (isRuleMessage(error)) return { ok: false as const, error: error.message };
+      throw error;
+    }
     const { sent } = await sendOrderConfirmation(orderId);
     return { ok: true as const, orderId, emailSent: sent };
   });
 
 export const sendOrderSummary = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireMember])
   .inputValidator((d: unknown) => z.object({ orderId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { data: admin, error } = await context.supabase.rpc("is_admin");
-    if (error || !admin) throw new Error("Only staff admins can send order summaries.");
-    // Read as the signed-in admin so an order from another admin area is not found.
-    const { data: own } = await context.supabase.from("orders").select("id").eq("id", data.orderId).maybeSingle();
+    const own = await row("select id from orders where id = $1 and client_id = any ($2)", [
+      data.orderId, context.member.clientIds,
+    ]);
     if (!own) throw new Error("Order not found.");
-    const { sendOrderConfirmation } = await import("@/lib/order-email.server");
     return sendOrderConfirmation(data.orderId, true);
   });

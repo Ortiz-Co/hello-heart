@@ -1,150 +1,76 @@
 import { queryOptions, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import {
+  getCompany,
+  getEvent,
+  getOrder,
+  getSettings,
+  listCompanies,
+  listEventOrders,
+  listEvents,
+  listInventory,
+  listOrders,
+} from "@/lib/admin.functions";
 import { errorMessage } from "@/lib/format";
+import { getMe, listPeople } from "@/lib/people.functions";
+import type { OrderStatusName } from "@/lib/types";
 
-async function unwrap<R extends { data: unknown; error: unknown }>(p: PromiseLike<R>): Promise<NonNullable<R["data"]>> {
-  const { data, error } = await p;
-  if (error) throw error;
-  if (data === null || data === undefined) throw new Error("Not found");
-  return data as NonNullable<R["data"]>;
-}
+export type { AdminClient } from "@/lib/admin.functions";
 
-async function maybe<R extends { data: unknown; error: unknown }>(p: PromiseLike<R>): Promise<R["data"]> {
-  const { data, error } = await p;
-  if (error) throw error;
-  return data;
-}
+export const meQuery = () => queryOptions({ queryKey: ["me"], queryFn: () => getMe(), staleTime: 60_000 });
 
 export const adminClientsQuery = () =>
-  queryOptions({
-    queryKey: ["admin", "clients"],
-    queryFn: () =>
-      unwrap(
-        supabase
-          .from("clients")
-          .select("*, team_members(count), events(count), inventory_items(count)")
-          .order("name"),
-      ),
-  });
-
-export function fetchAdminClient(id: string) {
-  return maybe(
-    supabase
-      .from("clients")
-      .select("*, team_members(*), billing_codes(*)")
-      .eq("id", id)
-      .maybeSingle(),
-  );
-}
-export type AdminClient = NonNullable<Awaited<ReturnType<typeof fetchAdminClient>>>;
+  queryOptions({ queryKey: ["admin", "clients"], queryFn: () => listCompanies() });
 
 export const adminClientQuery = (id: string) =>
-  queryOptions({ queryKey: ["admin", "client", id], queryFn: () => fetchAdminClient(id) });
+  queryOptions({ queryKey: ["admin", "client", id], queryFn: () => getCompany({ data: { id } }) });
 
 export const adminEventsQuery = (clientId?: string) =>
   queryOptions({
     queryKey: ["admin", "events", clientId],
-    queryFn: () => {
-      let q = supabase.from("events").select("*, client:clients(name), orders(count)").eq("archived", false).order("start_date", { ascending: true });
-      if (clientId) q = q.eq("client_id", clientId);
-      return unwrap(q);
-    },
+    queryFn: () => listEvents({ data: clientId ? { clientId } : {} }),
   });
 
 export const adminEventQuery = (id: string) =>
-  queryOptions({
-    queryKey: ["admin", "event", id],
-    queryFn: () =>
-      maybe(
-        supabase
-          .from("events")
-          .select("*, client:clients(id, name), event_documents(*)")
-          .eq("id", id)
-          .maybeSingle(),
-      ),
-  });
+  queryOptions({ queryKey: ["admin", "event", id], queryFn: () => getEvent({ data: { id } }) });
 
 export const adminInventoryQuery = (clientId: string) =>
-  queryOptions({
-    queryKey: ["admin", "inventory", clientId],
-    queryFn: () =>
-      unwrap(
-        supabase
-          .from("inventory_items")
-          .select("*, inventory_internal_notes(notes)")
-          .eq("client_id", clientId)
-          .order("category")
-          .order("sort_order"),
-      ),
-  });
+  queryOptions({ queryKey: ["admin", "inventory", clientId], queryFn: () => listInventory({ data: { clientId } }) });
 
 export type OrderFilters = { client?: string; event?: string; status?: string };
 
 export const adminOrdersQuery = (f: OrderFilters) =>
   queryOptions({
     queryKey: ["admin", "orders", f],
-    queryFn: () => {
-      let q = supabase
-        .from("orders")
-        .select("*, client:clients(name), event:events(name, start_date, end_date), order_items(quantity)")
-        .order("created_at", { ascending: false })
-        .limit(500);
-      if (f.client) q = q.eq("client_id", f.client);
-      if (f.event) q = q.eq("event_id", f.event);
-      if (f.status) q = q.eq("status", f.status as "submitted");
-      return unwrap(q);
-    },
+    queryFn: () =>
+      listOrders({
+        data: {
+          ...(f.client ? { client: f.client } : {}),
+          ...(f.event ? { event: f.event } : {}),
+          ...(f.status ? { status: f.status as OrderStatusName } : {}),
+        },
+      }),
   });
 
 export const adminOrderQuery = (id: string) =>
-  queryOptions({
-    queryKey: ["admin", "order", id],
-    queryFn: () =>
-      maybe(
-        supabase
-          .from("orders")
-          .select("*, event:events(*), order_items(*), client:clients(id, name)")
-          .eq("id", id)
-          .maybeSingle(),
-      ),
-  });
+  queryOptions({ queryKey: ["admin", "order", id], queryFn: () => getOrder({ data: { id } }) });
 
 export const eventOrderLinesQuery = (eventId: string) =>
-  queryOptions({
-    queryKey: ["admin", "event-lines", eventId],
-    queryFn: () =>
-      unwrap(
-        supabase
-          .from("orders")
-          .select("id, order_number, status, team_member_name, created_at, order_items(item_id, item_name, quantity)")
-          .eq("event_id", eventId)
-          .order("created_at", { ascending: false }),
-      ),
-  });
+  queryOptions({ queryKey: ["admin", "event-lines", eventId], queryFn: () => listEventOrders({ data: { eventId } }) });
 
-export const settingsQuery = () =>
-  queryOptions({
-    queryKey: ["admin", "settings"],
-    queryFn: async () => {
-      const [group, invites] = await Promise.all([
-        unwrap(supabase.from("admin_groups").select("id, name, code, events_email").maybeSingle()),
-        unwrap(supabase.from("staff_invites").select("*").order("created_at")),
-      ]);
-      return { group, invites };
-    },
-  });
+export const settingsQuery = () => queryOptions({ queryKey: ["admin", "settings"], queryFn: () => getSettings() });
 
-/** Runs a database write, shows the outcome and refreshes everything admin-related. */
+export const peopleQuery = () => queryOptions({ queryKey: ["admin", "people"], queryFn: () => listPeople() });
+
+/** Saves something, shows the outcome and refreshes everything admin-related. */
 export function useAdminMutation<TVars>(
-  fn: (vars: TVars) => PromiseLike<{ error: unknown }>,
+  fn: (vars: TVars) => PromiseLike<unknown>,
   opts: { success?: string; extraKeys?: QueryKey[]; onDone?: () => void } = {},
 ) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (vars: TVars) => {
-      const { error } = await fn(vars);
-      if (error) throw error;
+      await fn(vars);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin"] });

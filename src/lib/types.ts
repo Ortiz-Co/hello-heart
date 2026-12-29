@@ -1,0 +1,102 @@
+// The shape of what the admin screens read.
+export type Company = {
+  id: string;
+  name: string;
+  contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  billing_address: string | null;
+  confirmation_email: string | null;
+  fedex_account: string | null;
+  ups_account: string | null;
+  notes: string | null;
+  logo_url: string | null;
+  created_at: string;
+  updated_at: string;
+};
+export type TeamMember = {
+  id: string;
+  client_id: string;
+  name: string;
+  email: string | null;
+  title: string | null;
+  active: boolean;
+  credit_card_last4: string | null;
+  created_at: string;
+};
+export type BillingCode = {
+  id: string;
+  client_id: string;
+  code: string;
+  description: string | null;
+  active: boolean;
+  created_at: string;
+};
+export type EventRow = {
+  id: string;
+  client_id: string;
+  name: string;
+  start_date: string | null;
+  end_date: string | null;
+  date_label: string | null;
+  city: string | null;
+  venue: string | null;
+  booth: string | null;
+  shipping_address: string | null;
+  shipping_deadline: string | null;
+  delivery_date: string | null;
+  warehouse_delivery_date: string | null;
+  instructions: string | null;
+  archived: boolean;
+  created_at: string;
+};
+export type EventFile = {
+  id: string;
+  event_id: string;
+  name: string;
+  file_path: string;
+  created_at: string;
+};
+export type EventDocument = EventFile & { kind: string };
+export type InventoryItem = {
+  id: string;
+  client_id: string;
+  category: string;
+  subcategory: string | null;
+  name: string;
+  description: string | null;
+  quantity: number;
+  image_url: string | null;
+  image_path: string | null;
+  active: boolean;
+  sort_order: number;
+  created_at: string;
+};
+export type OrderStatusName = "submitted" | "processing" | "shipped" | "delivered" | "cancelled";
+export type OrderRow = {
+  id: string;
+  order_number: number;
+  client_id: string;
+  event_id: string;
+  team_member_id: string | null;
+  team_member_name: string;
+  team_member_email: string | null;
+  billing_code: string | null;
+  shipping_carrier: string;
+  shipping_account: string;
+  notes: string | null;
+  status: OrderStatusName;
+  submitted_by: string | null;
+  submitted_by_email: string | null;
+  tracking_number: string | null;
+  edit_revision: number;
+  created_at: string;
+};
+export type OrderLine = {
+  id: string;
+  order_id: string;
+  item_id: string | null;
+  item_name: string;
+  category: string | null;
+  quantity: number;
+};

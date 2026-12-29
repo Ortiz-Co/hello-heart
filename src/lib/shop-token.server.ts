@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 // A signed "this browser entered the code" pass, used when the browser won't keep the shop cookie
-// (for example inside the editor preview frame, where third-party cookies are blocked).
+// (for example in some private windows).
 // Format: <clientId>.<expiry unix seconds>.<hmac>
 export const SHOP_PASS_SECONDS = 60 * 60 * 24 * 7;
 
