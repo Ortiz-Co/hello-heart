@@ -106,10 +106,15 @@ async function findMember(oid: string, email: string, name: string) {
     if (!added) return { problem: "not_added" };
     if (added.entra_oid) return { problem: "conflict" };
     if (!added.is_active && !isOwner(email)) return { problem: "removed" };
-    await c.query("update members set entra_oid = $2, last_seen_at = now() where id = $1", [
-      added.id,
-      oid,
-    ]);
+    // The first sign-in also fills in the person's name as Microsoft has it.
+    const [first = "", ...rest] = name.trim().split(/\s+/);
+    await c.query(
+      `update members set entra_oid = $2, last_seen_at = now(),
+         first_name = coalesce(nullif($3, ''), first_name),
+         last_name = case when $3 = '' then last_name else $4 end
+       where id = $1`,
+      [added.id, oid, first, rest.join(" ")],
+    );
     return { id: added.id as string };
   });
 }
