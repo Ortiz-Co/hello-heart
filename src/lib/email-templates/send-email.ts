@@ -3,7 +3,7 @@ import * as React from "react";
 import { render } from "@react-email/render";
 import { TEMPLATES } from "./registry";
 
-const FROM = "Ortiz&Co. Events <noreply@notify.helloheart.ortizandco.com>";
+const FROM = "Ortiz&Co. Events <noreply@events.ortizandco.com>";
 
 export type SendTemplateEmailOptions = {
   templateData?: Record<string, unknown>;

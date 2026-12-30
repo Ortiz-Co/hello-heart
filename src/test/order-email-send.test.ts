@@ -45,7 +45,7 @@ it("sends confirmations one by one to everyone, with the events address for repl
   expect(await sendOrderConfirmation("test-order")).toEqual({ sent: true });
   expect(sent().map((m) => m.to[0])).toEqual(["member@example.com", "client@example.com", "events@example.com", "rocky@example.com"]);
   expect(sent()[0]).toMatchObject({
-    from: "Ortiz&Co. Events <noreply@notify.helloheart.ortizandco.com>",
+    from: "Ortiz&Co. Events <noreply@events.ortizandco.com>",
     reply_to: "events@example.com",
     subject: "Order #123 confirmed – Test event",
     key: "order-confirmation-test-order-0",
