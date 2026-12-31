@@ -214,3 +214,18 @@
     font-size: 1rem;
   }
 }
+
+/* Staff sign-in artwork: the ticks draw themselves, hold, then start again. */
+.stock-tick {
+  stroke-dasharray: 100;
+  animation: stock-tick 9s linear infinite;
+}
+@keyframes stock-tick {
+  0% { stroke-dashoffset: 100; opacity: 1; }
+  8% { stroke-dashoffset: 0; }
+  92% { stroke-dashoffset: 0; opacity: 1; }
+  98%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stock-tick { animation: none; }
+}
