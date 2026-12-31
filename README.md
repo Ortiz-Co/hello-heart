@@ -1,5 +1,7 @@
 # Hello Heart ordering portal
 
+Live at https://helloheart.ortizandco.com since December 31, 2026.
+
 Customers order show inventory with their company's 4-digit code. Ortiz&Co. staff manage orders, events and inventory at `/admin`, signing in with Microsoft.
 
 `main` is the live site on Vercel. Every other branch gets its own test version.
